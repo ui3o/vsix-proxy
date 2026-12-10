@@ -9,7 +9,7 @@ from pathlib import Path
 
 RELEASE_TAG = os.environ.get("GITHUB_REF_NAME") or "latest"
 DOWNLOAD_DIR = Path("./downloaded_vsix")
-ARCHIVE_NAME = "all-extension.tar.gz"
+ARCHIVE_NAME = "all-extensions.tar.gz"
 
 EXTENSIONS = [
     "alefragnani.project-manager@latest",
