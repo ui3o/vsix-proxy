@@ -88,4 +88,4 @@ def upload_to_github_release(tag: str, files: list[Path]) -> None:
 
 if __name__ == "__main__":
     downloaded = download_vsix_files(VSIX_URLS, DOWNLOAD_DIR)
-    # upload_to_github_release(RELEASE_TAG, downloaded)
+    upload_to_github_release(RELEASE_TAG, downloaded)
