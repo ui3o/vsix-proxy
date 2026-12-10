@@ -1,0 +1,21 @@
+name: Build and Upload VSIX to Release
+
+on:
+  push:
+    tags:
+      - '*'
+
+permissions:
+  contents: write
+jobs:
+  release-vsix:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+      - name: Create Release and Upload VSIX
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }} # A gh CLI automatikusan ezt a változót keresi
+        run: |
+          echo "VSIX update start..."
+          python3 updater.py 
