@@ -1,15 +1,45 @@
-import os
 import gzip
+import json
+import os
 import subprocess
 import urllib.request
+import zipfile
 from pathlib import Path
 
 RELEASE_TAG = os.environ.get("GITHUB_REF_NAME") or "latest"
 DOWNLOAD_DIR = Path("./downloaded_vsix")
 
-VSIX_URLS = {
-    "golang.go@latest" : "https://marketplace.visualstudio.com/_apis/public/gallery/publishers/golang/vsextensions/go/latest/vspackage",
-}
+EXTENSIONS = [
+    "alefragnani.project-manager@latest",
+    "arpaad.go-pretty-preview@latest",
+    "bruno-api-client.bruno@latest",
+    "charliermarsh.ruff@latest",
+    "dbcode.dbcode@latest",
+    "detachhead.basedpyright@latest",
+    "eamodio.gitlens@latest",
+    "esbenp.prettier-vscode@latest",
+    "golang.go@latest",
+    "hediet.vscode-drawio@latest",
+    "humao.rest-client@latest",
+    "ms-python.debugpy@latest",
+    "ms-python.pylint@latest",
+    "ms-python.python@latest",
+    "ms-python.vscode-python-envs@latest",
+    "ms-vscode.makefile-tools@latest",
+    "oracle.sql-developer@latest",
+    "pascalreitermann93.vscode-yaml-sort@latest",
+    "redhat.java@1.56.2026090208",
+    "redhat.vscode-yaml@latest",
+    "sonarsource.sonarlint-vscode@latest",
+    "vmware.vscode-spring-boot@latest",
+    "vscjava.vscode-gradle@latest",
+    "vscjava.vscode-java-debug@latest",
+    "vscjava.vscode-java-dependency@latest",
+    "vscjava.vscode-java-test@latest",
+    "vscjava.vscode-maven@latest",
+    "wholroyd.jinja@latest",
+    "yzhang.markdown-all-in-one@latest",
+]
 
 
 def build_filename(package_key: str) -> str:
@@ -19,16 +49,47 @@ def build_filename(package_key: str) -> str:
     return safe_name
 
 
-def download_vsix_files(url_map: dict[str, str], target_dir: Path) -> list[Path]:
-    target_dir.mkdir(parents=True, exist_ok=True)
-    downloaded_files = []
+def parse_extension(ext_str: str) -> tuple[str, str]:
+    if "@" in ext_str:
+        id_part, version = ext_str.split("@", 1)
+    else:
+        id_part, version = ext_str, "latest"
 
-    for package_key, url in url_map.items():
+    if "." not in id_part:
+        raise ValueError(f"Format error (missing . in provider package): '{ext_str}'")
+
+    provider, package = id_part.split(".", 1)
+
+    url = (
+        f"https://marketplace.visualstudio.com/_apis/public/gallery/"
+        f"publishers/{provider}/vsextensions/{package}/{version}/vspackage"
+    )
+    return id_part, url
+
+
+def extract_vsix_version(vsix_path: Path) -> str:
+    try:
+        with zipfile.ZipFile(vsix_path, "r") as zf:
+            with zf.open("extension/package.json") as pkg_file:
+                pkg_data = json.load(pkg_file)
+                return pkg_data.get("version", "unknown")
+    except Exception as e:
+        print(f"Warning: Could not read version from {vsix_path.name}: {e}")
+        return "unknown"
+
+
+def download_vsix_files(extensions: list[str], target_dir: Path) -> list[dict]:
+    target_dir.mkdir(parents=True, exist_ok=True)
+    downloaded_items = []
+
+    for ext in extensions:
+        url = ""
         try:
-            filename = build_filename(package_key)
+            filename = build_filename(ext)
+            ext_id, url = parse_extension(ext)
             dest_path = target_dir / filename
 
-            print(f"Download: {package_key} -> {dest_path}")
+            print(f"Download: {ext} -> {dest_path}")
             req = urllib.request.Request(
                 url,
                 headers={
@@ -45,29 +106,65 @@ def download_vsix_files(url_map: dict[str, str], target_dir: Path) -> list[Path]
                 with open(dest_path, "wb") as out_file:
                     out_file.write(raw_data)
 
-            downloaded_files.append(dest_path)
+            actual_version = extract_vsix_version(dest_path)
+            print(f"  -> Resolved version: {actual_version}")
+
+            downloaded_items.append({
+                "id": ext_id,
+                "requested": ext,
+                "version": actual_version,
+                "path": dest_path,
+            })
         except Exception as e:
-            print(f"Error during download ({package_key} - {url}): {e}")
+            print(f"Error during download ({ext} - {url}): {e}")
 
-    return downloaded_files
+    return downloaded_items
 
 
-def upload_to_github_release(tag: str, files: list[Path]) -> None:
-    if not files:
+def build_release_notes(items: list[dict]) -> str:
+    lines = [
+        "### Included VSIX Packages",
+        "",
+        "| Extension ID | Requested | Resolved Version | File |",
+        "| :--- | :--- | :--- | :--- |",
+    ]
+    for item in items:
+        lines.append(
+            f"| `{item['id']}` | `{item['requested']}` | **{item['version']}** | `{item['path'].name}` |"
+        )
+    return "\n".join(lines)
+
+
+def upload_to_github_release(tag: str, items: list[dict]) -> None:
+    if not items:
         print("There is no uploadable file.")
         return
 
-    file_paths = [str(f) for f in files]
+    file_paths = [str(item["path"]) for item in items]
+    notes_content = build_release_notes(items)
+    notes_file = DOWNLOAD_DIR / "release_notes.md"
+    notes_file.write_text(notes_content, encoding="utf-8")
 
     check_cmd = ["gh", "release", "view", tag]
     release_exists = subprocess.run(check_cmd, capture_output=True).returncode == 0
 
     if release_exists:
-        print(f"The '{tag}' release is already created. Override files and upload...")
-        cmd = ["gh", "release", "upload", tag, *file_paths, "--clobber"]
+        print(f"The '{tag}' release already exists. Overriding files and updating notes...")
+        upload_cmd = ["gh", "release", "upload", tag, *file_paths, "--clobber"]
+        res_upload = subprocess.run(upload_cmd, text=True, capture_output=True)
+        if res_upload.returncode != 0:
+            print(f"Error during asset upload:\n{res_upload.stderr}")
+            return
+
+        edit_cmd = ["gh", "release", "edit", tag, "--notes-file", str(notes_file)]
+        res_edit = subprocess.run(edit_cmd, text=True, capture_output=True)
+        if res_edit.returncode == 0:
+            print("Successful upload and release notes update!")
+        else:
+            print(f"Error updating release notes:\n{res_edit.stderr}")
     else:
-        print(f"Teh '{tag}' release not exists. Create and upload...")
-        cmd = [
+        print(f"The '{tag}' release does not exist. Creating and uploading...")
+        create_cmd = [
             "gh",
             "release",
             "create",
@@ -75,17 +172,16 @@ def upload_to_github_release(tag: str, files: list[Path]) -> None:
             *file_paths,
             "--title",
             f"VSIX Store ({tag})",
-            "--notes",
-            "Uploaded VSIX package.",
+            "--notes-file",
+            str(notes_file),
         ]
-
-    result = subprocess.run(cmd, text=True, capture_output=True)
-    if result.returncode == 0:
-        print("Successful upload to GitHub Release!")
-    else:
-        print(f"Eroor during GitHub upload:\n{result.stderr}")
+        res_create = subprocess.run(create_cmd, text=True, capture_output=True)
+        if res_create.returncode == 0:
+            print("Successful release creation and upload!")
+        else:
+            print(f"Error during GitHub release creation:\n{res_create.stderr}")
 
 
 if __name__ == "__main__":
-    downloaded = download_vsix_files(VSIX_URLS, DOWNLOAD_DIR)
+    downloaded = download_vsix_files(EXTENSIONS, DOWNLOAD_DIR)
     upload_to_github_release(RELEASE_TAG, downloaded)
