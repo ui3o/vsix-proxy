@@ -4,7 +4,7 @@ import subprocess
 import urllib.request
 from pathlib import Path
 
-RELEASE_TAG = os.getenv("TAG_NAME")
+RELEASE_TAG = os.environ.get("GITHUB_REF_NAME") or "latest"
 DOWNLOAD_DIR = Path("./downloaded_vsix")
 
 VSIX_URLS = {
