@@ -18,5 +18,4 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }} # A gh CLI automatikusan ezt a változót keresi
         run: |
           echo "VSIX update start..."
-          env
           python3 updater.py 
