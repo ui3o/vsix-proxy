@@ -91,18 +91,18 @@ def download_vsix_files(extensions: list[str], target_dir: Path) -> list[dict]:
             filename = build_filename(ext)
             ext_id, url = parse_extension(ext)
             dest_path = target_dir / filename
-
+            urlLinux64 = url + "?targetPlatform=linux-x64"
             print(f"Download: {ext} -> {dest_path}")
 
-            reqUniversal = urllib.request.Request(
-                url+"?targetPlatform=universal",
+            reqLinux64 = urllib.request.Request(
+                urlLinux64,
                 headers={
                     "User-Agent": "Mozilla/5.0",
                     "Accept-Encoding": "gzip, identity",
                 },
             )
 
-            with urllib.request.urlopen(reqUniversal) as response:
+            with urllib.request.urlopen(reqLinux64) as response:
                 raw_data = response.read()
                 if response.headers.get("Content-Encoding") == "gzip" or raw_data[:2] == b"\x1f\x8b":
                     raw_data = gzip.decompress(raw_data)
@@ -120,17 +120,17 @@ def download_vsix_files(extensions: list[str], target_dir: Path) -> list[dict]:
                 "path": dest_path,
             })
         except Exception as e:
-            print(f"Error during download ({ext} - {url}): {e}")
+            print(f"Error during download ({ext} - {urlLinux64}): {e}")
             try:
-                reqlinux64 = urllib.request.Request(
-                            url+"?targetPlatform=linux-x64",
+                reqUniversal = urllib.request.Request(
+                            url,
                             headers={
                                 "User-Agent": "Mozilla/5.0",
                                 "Accept-Encoding": "gzip, identity",
                             },
                         )
             
-                with urllib.request.urlopen(reqlinux64) as response:
+                with urllib.request.urlopen(reqUniversal) as response:
                     raw_data = response.read()
                     if response.headers.get("Content-Encoding") == "gzip" or raw_data[:2] == b"\x1f\x8b":
                         raw_data = gzip.decompress(raw_data)
