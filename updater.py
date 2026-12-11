@@ -64,7 +64,7 @@ def parse_extension(ext_str: str) -> tuple[str, str]:
 
     url = (
         f"https://marketplace.visualstudio.com/_apis/public/gallery/"
-        f"publishers/{provider}/vsextensions/{package}/{version}/vspackage?targetPlatform=linux-x64"
+        f"publishers/{provider}/vsextensions/{package}/{version}/vspackage"
     )
     return id_part, url
 
@@ -93,15 +93,16 @@ def download_vsix_files(extensions: list[str], target_dir: Path) -> list[dict]:
             dest_path = target_dir / filename
 
             print(f"Download: {ext} -> {dest_path}")
-            req = urllib.request.Request(
-                url,
+
+            reqUniversal = urllib.request.Request(
+                url+"?targetPlatform=universal",
                 headers={
                     "User-Agent": "Mozilla/5.0",
                     "Accept-Encoding": "gzip, identity",
                 },
             )
 
-            with urllib.request.urlopen(req) as response:
+            with urllib.request.urlopen(reqUniversal) as response:
                 raw_data = response.read()
                 if response.headers.get("Content-Encoding") == "gzip" or raw_data[:2] == b"\x1f\x8b":
                     raw_data = gzip.decompress(raw_data)
@@ -120,6 +121,24 @@ def download_vsix_files(extensions: list[str], target_dir: Path) -> list[dict]:
             })
         except Exception as e:
             print(f"Error during download ({ext} - {url}): {e}")
+            try:
+                reqlinux64 = urllib.request.Request(
+                            url+"?targetPlatform=linux-x64",
+                            headers={
+                                "User-Agent": "Mozilla/5.0",
+                                "Accept-Encoding": "gzip, identity",
+                            },
+                        )
+            
+                with urllib.request.urlopen(reqlinux64) as response:
+                    raw_data = response.read()
+                    if response.headers.get("Content-Encoding") == "gzip" or raw_data[:2] == b"\x1f\x8b":
+                        raw_data = gzip.decompress(raw_data)
+    
+                    with open(dest_path, "wb") as out_file:
+                        out_file.write(raw_data)
+            except Exception as e:
+                    print(f"Error during download ({ext} - {url}): {e}")
 
     return downloaded_items
 
