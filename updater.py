@@ -1,15 +1,8 @@
-import gzip
-import json
 import os
 import subprocess
 import tarfile
-import urllib.request
-import zipfile
 from pathlib import Path
-
-RELEASE_TAG = os.environ.get("GITHUB_REF_NAME") or "latest"
-DOWNLOAD_DIR = Path("./downloaded_vsix")
-ARCHIVE_NAME = "all-extensions.tar.gz"
+from marketplace import download_vsix_files
 
 EXTENSIONS = [
     "alefragnani.project-manager@latest",
@@ -20,7 +13,7 @@ EXTENSIONS = [
     "detachhead.basedpyright@latest",
     "eamodio.gitlens@latest",
     "esbenp.prettier-vscode@latest",
-    "golang.go@latest",
+    "golang.go@0.59.0",
     "hediet.vscode-drawio@latest",
     "humao.rest-client@latest",
     "ms-python.debugpy@latest",
@@ -43,116 +36,9 @@ EXTENSIONS = [
     "yzhang.markdown-all-in-one@latest",
 ]
 
-
-def build_filename(package_key: str) -> str:
-    safe_name = package_key.replace("@", "-").replace("/", "_")
-    if not safe_name.endswith(".vsix"):
-        safe_name += ".vsix"
-    return safe_name
-
-
-def parse_extension(ext_str: str) -> tuple[str, str]:
-    if "@" in ext_str:
-        id_part, version = ext_str.split("@", 1)
-    else:
-        id_part, version = ext_str, "latest"
-
-    if "." not in id_part:
-        raise ValueError(f"Format error (missing . in provider package): '{ext_str}'")
-
-    provider, package = id_part.split(".", 1)
-
-    url = (
-        f"https://marketplace.visualstudio.com/_apis/public/gallery/"
-        f"publishers/{provider}/vsextensions/{package}/{version}/vspackage"
-    )
-    return id_part, url
-
-
-def extract_vsix_version(vsix_path: Path) -> str:
-    """Kiolvassa a pontos verziószámot a VSIX belsejében lévő extension/package.json fájlból."""
-    try:
-        with zipfile.ZipFile(vsix_path, "r") as zf:
-            with zf.open("extension/package.json") as pkg_file:
-                pkg_data = json.load(pkg_file)
-                return pkg_data.get("version", "unknown")
-    except Exception as e:
-        print(f"Warning: Could not read version from {vsix_path.name}: {e}")
-        return "unknown"
-
-
-def download_vsix_files(extensions: list[str], target_dir: Path) -> list[dict]:
-    target_dir.mkdir(parents=True, exist_ok=True)
-    downloaded_items = []
-
-    for ext in extensions:
-        url = ""
-        try:
-            filename = build_filename(ext)
-            ext_id, url = parse_extension(ext)
-            dest_path = target_dir / filename
-            urlLinux64 = url + "?targetPlatform=linux-x64"
-            print(f"Download: {ext} -> {dest_path}")
-
-            reqLinux64 = urllib.request.Request(
-                urlLinux64,
-                headers={
-                    "User-Agent": "Mozilla/5.0",
-                    "Accept-Encoding": "gzip, identity",
-                },
-            )
-
-            with urllib.request.urlopen(reqLinux64) as response:
-                raw_data = response.read()
-                if response.headers.get("Content-Encoding") == "gzip" or raw_data[:2] == b"\x1f\x8b":
-                    raw_data = gzip.decompress(raw_data)
-
-                with open(dest_path, "wb") as out_file:
-                    out_file.write(raw_data)
-
-            actual_version = extract_vsix_version(dest_path)
-            print(f"  -> Resolved version: {actual_version}")
-
-            downloaded_items.append({
-                "id": ext_id,
-                "requested": ext,
-                "version": actual_version,
-                "path": dest_path,
-            })
-        except Exception as e:
-            print(f"Error during download ({ext} - {urlLinux64}): {e}")
-            print(f"Rety to universal package")
-            try:
-                reqUniversal = urllib.request.Request(
-                            url,
-                            headers={
-                                "User-Agent": "Mozilla/5.0",
-                                "Accept-Encoding": "gzip, identity",
-                            },
-                        )
-            
-                with urllib.request.urlopen(reqUniversal) as response:
-                    raw_data = response.read()
-                    if response.headers.get("Content-Encoding") == "gzip" or raw_data[:2] == b"\x1f\x8b":
-                        raw_data = gzip.decompress(raw_data)
-    
-                    with open(dest_path, "wb") as out_file:
-                        out_file.write(raw_data)
-                actual_version = extract_vsix_version(dest_path)
-                print(f"  -> Resolved version: {actual_version}")
-
-                downloaded_items.append({
-                    "id": ext_id,
-                    "requested": ext,
-                    "version": actual_version,
-                    "path": dest_path,
-                })
-            except Exception as e:
-                    print(f"Error during download ({ext} - {url}): {e}")
-                    exit(1)
-
-    return downloaded_items
-
+RELEASE_TAG = os.environ.get("GITHUB_REF_NAME") or "latest"
+DOWNLOAD_DIR = Path("./downloaded_vsix")
+ARCHIVE_NAME = "all-extensions.tar.gz"
 
 def create_tar_gz_bundle(items: list[dict], target_dir: Path, archive_name: str) -> Path | None:
     """Becsomagolja az összes letöltött .vsix fájlt egyetlen .tar.gz archívumba."""
