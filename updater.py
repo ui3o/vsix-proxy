@@ -121,6 +121,7 @@ def download_vsix_files(extensions: list[str], target_dir: Path) -> list[dict]:
             })
         except Exception as e:
             print(f"Error during download ({ext} - {urlLinux64}): {e}")
+            print(f"Rety to universal package")
             try:
                 reqUniversal = urllib.request.Request(
                             url,
@@ -137,8 +138,18 @@ def download_vsix_files(extensions: list[str], target_dir: Path) -> list[dict]:
     
                     with open(dest_path, "wb") as out_file:
                         out_file.write(raw_data)
+                actual_version = extract_vsix_version(dest_path)
+                print(f"  -> Resolved version: {actual_version}")
+
+                downloaded_items.append({
+                    "id": ext_id,
+                    "requested": ext,
+                    "version": actual_version,
+                    "path": dest_path,
+                })
             except Exception as e:
                     print(f"Error during download ({ext} - {url}): {e}")
+                    exit(1)
 
     return downloaded_items
 
