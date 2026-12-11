@@ -64,7 +64,7 @@ def parse_extension(ext_str: str) -> tuple[str, str]:
 
     url = (
         f"https://marketplace.visualstudio.com/_apis/public/gallery/"
-        f"publishers/{provider}/vsextensions/{package}/{version}/vspackage"
+        f"publishers/{provider}/vsextensions/{package}/{version}/vspackage?targetPlatform=linux-x64"
     )
     return id_part, url
 
