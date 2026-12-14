@@ -1,40 +1,9 @@
 import os
 import subprocess
 import tarfile
+import extensions
 from pathlib import Path
 from marketplace import download_vsix_files
-
-EXTENSIONS = [
-    "alefragnani.project-manager@latest",
-    "arpaad.go-pretty-preview@latest",
-    "bruno-api-client.bruno@latest",
-    "charliermarsh.ruff@latest",
-    "dbcode.dbcode@latest",
-    "detachhead.basedpyright@latest",
-    "eamodio.gitlens@latest",
-    "esbenp.prettier-vscode@latest",
-    "golang.go@0.59.0",
-    "hediet.vscode-drawio@latest",
-    "humao.rest-client@latest",
-    "ms-python.debugpy@latest",
-    "ms-python.pylint@latest",
-    "ms-python.python@latest",
-    "ms-python.vscode-python-envs@latest",
-    "ms-vscode.makefile-tools@latest",
-    "oracle.sql-developer@latest",
-    "pascalreitermann93.vscode-yaml-sort@latest",
-    "redhat.java@1.56.2026090208",
-    "redhat.vscode-yaml@latest",
-    "sonarsource.sonarlint-vscode@latest",
-    "vmware.vscode-spring-boot@latest",
-    "vscjava.vscode-gradle@latest",
-    "vscjava.vscode-java-debug@latest",
-    "vscjava.vscode-java-dependency@latest",
-    "vscjava.vscode-java-test@latest",
-    "vscjava.vscode-maven@latest",
-    "wholroyd.jinja@latest",
-    "yzhang.markdown-all-in-one@latest",
-]
 
 RELEASE_TAG = os.environ.get("GITHUB_REF_NAME") or "latest"
 DOWNLOAD_DIR = Path("./downloaded_vsix")
@@ -134,6 +103,6 @@ def upload_to_github_release(tag: str, items: list[dict], extra_files: list[Path
 
 
 if __name__ == "__main__":
-    downloaded = download_vsix_files(EXTENSIONS, DOWNLOAD_DIR)
+    downloaded = download_vsix_files(extensions.EXTENSIONS, DOWNLOAD_DIR)
     bundle_path = create_tar_gz_bundle(downloaded, DOWNLOAD_DIR, ARCHIVE_NAME)
     upload_to_github_release(RELEASE_TAG, downloaded, extra_files=[bundle_path] if bundle_path else None)
